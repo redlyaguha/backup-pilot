@@ -1,0 +1,123 @@
+# BP-20: обновление и удаление .deb на чистой Astra
+
+Дата: 2026-12-09 (UTC)
+Проверяющий: Алексей (LikhachevAlexey)
+Исходный commit: dd65c3a690d5ebf2927ac49c0c2ff0540a7bd423
+
+## Среда
+
+Установленная Astra SE 1.8.1, ядро 6.1.90-1-generic, Python 3.11.2,
+systemd 252, корень ext4 (не Live). Предыдущая учебная версия 0.1.0
+установлена ранее (BP-17), затем собирается и проверяется 0.1.1.
+
+## Что изменилось в пакете (0.1.0 -> 0.1.1)
+
+- `debian/prerm` — на `remove` останавливает и отключает timer-экземпляры
+  профилей; на upgrade не трогает расписание.
+- `debian/postrm` — `systemctl daemon-reload` после удаления; на purge
+  пользовательские снапшоты и профили не удаляются.
+- `debian/changelog` — Debian changelog, устанавливается в
+  `/usr/share/doc/backup-pilot/changelog.Debian`.
+- Версия поднята согласованно: `src/backup_pilot/__init__.py` и
+  `debian/control` = `0.1.1`.
+
+## Сборка
+
+```sh
+$ sh scripts/package.sh
+dpkg-deb: building package 'backup-pilot' in 'dist/backup-pilot_0.1.1_amd64.deb'.
+```
+
+Контрольный архив содержит `control`, `postinst`, `prerm`, `postrm`;
+данные — код, launcher, systemd unit-шаблоны, changelog, каталоги
+`/etc/backup-pilot/profiles.d` и `/var/lib/backup-pilot`.
+
+## Подготовка данных на 0.1.0
+
+```sh
+$ backup-pilot run demo
+Копирование завершено: /home/bpadmin/test-dest/demo/20261209T122742166858Z-dc9ab1a2
+
+$ sudo backup-pilot schedule demo enable
+backup-pilot@demo.timer: расписание включено.
+
+$ systemctl is-enabled backup-pilot@demo.timer
+enabled
+```
+
+Создан профиль `demo.toml`, снапшот в `/home/bpadmin/test-dest/demo/`,
+timer `backup-pilot@demo.timer` включён.
+
+## Обновление 0.1.0 -> 0.1.1
+
+```sh
+$ sudo apt-get install -y ./dist/backup-pilot_0.1.1_amd64.deb
+Unpacking backup-pilot (0.1.1) over (0.1.0) ...
+Setting up backup-pilot (0.1.1) ...
+
+$ backup-pilot --version
+backup-pilot 0.1.1
+
+$ systemctl is-enabled backup-pilot@demo.timer
+enabled
+
+$ ls /home/bpadmin/test-dest/demo/
+20261209T122742166858Z-dc9ab1a2   # снапшот сохранён
+
+$ id backup-pilot
+uid=102(backup-pilot) gid=109(backup-pilot)   # postinst идемпотентен
+```
+
+Версии согласованы; снапшот, профиль и включённое расписание пережили
+обновление.
+
+## Удаление (apt remove)
+
+```sh
+$ sudo apt-get remove -y backup-pilot
+Removing backup-pilot (0.1.1) ...
+
+$ systemctl is-enabled backup-pilot@demo.timer
+Failed to get unit file state for backup-pilot@demo.timer: No such file or directory
+
+$ ls /etc/systemd/system/timers.target.wants/ | grep backup-pilot
+(пусто — enablement-симлинк удалён)
+
+$ ls /home/bpadmin/test-dest/demo/
+20261209T122742166858Z-dc9ab1a2   # снапшот сохранён
+
+$ ls /etc/backup-pilot/profiles.d/
+demo.toml                          # профиль сохранён
+```
+
+Timer остановлен и отключён, enablement-симлинк вычищен, данные пользователя
+сохранены.
+
+## Purge
+
+```sh
+$ sudo apt-get purge -y backup-pilot
+Purging configuration files for backup-pilot (0.1.1) ...
+dpkg: warning: while removing backup-pilot, directory '/etc/backup-pilot/profiles.d' not empty so not removed
+
+$ dpkg -l backup-pilot
+dpkg-query: no packages found matching backup-pilot
+
+$ ls /home/bpadmin/test-dest/demo/
+20261209T122742166858Z-dc9ab1a2   # снапшот НЕ удалён
+
+$ ls /etc/backup-pilot/profiles.d/
+demo.toml                          # профиль НЕ удалён
+
+$ id backup-pilot
+uid=102(backup-pilot) gid=109(backup-pilot)   # системный пользователь сохранён
+```
+
+Пакет полностью удалён, но пользовательские снапшоты и профили не затронуты;
+системный пользователь намеренно сохранён, чтобы не осиротить права на данные.
+
+## Политика conffiles
+
+Пакет не поставляет файлов-конфигов (профили создаёт пользователь), списка
+`conffiles` нет. Сохранение пользовательских данных обеспечивается стандартным
+поведением dpkg: непустые каталоги, не принадлежащие пакету, не удаляются.
