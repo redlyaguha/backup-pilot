@@ -1,0 +1,16 @@
+backup-pilot (0.1.1) unstable; urgency=medium
+
+  * Добавлены maintainer-скрипты prerm и postrm для корректного обновления
+    и удаления пакета.
+  * На remove останавливаются и отключаются systemd timer-экземпляры профилей.
+  * На purge пользовательские снапшоты и профили не удаляются.
+  * Уточнена политика conffiles/пользовательских данных в debian/README.md.
+
+ -- Backup Pilot Team <backup-pilot@localhost>  Wed, 09 Dec 2026 00:00:00 +0300
+
+backup-pilot (0.1.0) unstable; urgency=medium
+
+  * Первый устанавливаемый пакет: код, launcher, systemd unit-шаблоны,
+    каталоги профилей и данных.
+
+ -- Backup Pilot Team <backup-pilot@localhost>  Wed, 02 Dec 2026 00:00:00 +0300

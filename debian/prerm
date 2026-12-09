@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove)
+        # Остановить и отключить запущенные экземпляры таймеров профилей,
+        # пока unit-файлы шаблонов ещё существуют. На upgrade НЕ выполняем,
+        # чтобы расписание пережило обновление.
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl stop 'backup-pilot@*.timer' 2>/dev/null || true
+            systemctl disable 'backup-pilot@*.timer' 2>/dev/null || true
+        fi
+        ;;
+esac
+
+exit 0
