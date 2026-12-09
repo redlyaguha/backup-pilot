@@ -4,11 +4,17 @@ set -e
 case "$1" in
     remove)
         # Остановить и отключить запущенные экземпляры таймеров профилей,
-        # пока unit-файлы шаблонов ещё существуют. На upgrade НЕ выполняем,
-        # чтобы расписание пережило обновление.
+        # пока unit-файлы шаблонов ещё существуют. systemctl disable не
+        # поддерживает glob, поэтому перебираем enablement-симлинки явно.
+        # На upgrade НЕ выполняем, чтобы расписание пережило обновление.
         if command -v systemctl >/dev/null 2>&1; then
-            systemctl stop 'backup-pilot@*.timer' 2>/dev/null || true
-            systemctl disable 'backup-pilot@*.timer' 2>/dev/null || true
+            for link in /etc/systemd/system/*.wants/backup-pilot@*.timer \
+                        /etc/systemd/system/*.requires/backup-pilot@*.timer; do
+                [ -e "$link" ] || continue
+                name=$(basename "$link")
+                systemctl stop "$name" >/dev/null 2>&1 || true
+                systemctl disable "$name" >/dev/null 2>&1 || true
+            done
         fi
         ;;
 esac
