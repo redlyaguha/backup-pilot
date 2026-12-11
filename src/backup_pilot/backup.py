@@ -114,7 +114,11 @@ def execute_backup(plan: BackupPlan) -> Path:
         if file_signature(source) != entry.signature:
             raise BackupPilotError(f'Исходный файл изменился при копировании: {source}. Повторите запуск.', 4)
 
-        file_hash = hashlib.sha256(dest_file.read_bytes()).hexdigest()
+        file_hash = hashlib.sha256()
+        with dest_file.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                file_hash.update(block)
+        file_hash = file_hash.hexdigest()
         manifest_files.append({"path": entry.relative.as_posix(), "sha256": file_hash})
 
     metadata = dict(schema_version=1, profile=profile.name, snapshot_id=snapshot_id,

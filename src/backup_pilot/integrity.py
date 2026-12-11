@@ -45,10 +45,9 @@ def read_manifest(profile, snapshot_id):
             if not isinstance(item, dict):
                 raise ValueError('file entry')
             name, digest = item.get('path'), item.get('sha256')
-            if (not isinstance(name, str) or not name or '\\' in name or ':' in name
-                    or '\x00' in name or name.startswith('/') or
-                    any(p in ('', '.', '..') for p in name.split('/'))
-                    or PurePosixPath(name).is_absolute() or name in seen
+            if (not isinstance(name, str) or not name 
+                    or '\x00' in name or name.startswith('/') 
+                    or '..' in name.split('/') or name in seen
                     or not isinstance(digest, str) or not HASH.fullmatch(digest)):
                 raise ValueError('file path/hash')
             seen.add(name)

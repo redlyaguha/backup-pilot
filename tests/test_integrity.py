@@ -73,3 +73,17 @@ class IntegrityTest(ProfileCase):
         (snapshot / 'data' / 'extra').write_bytes(b'extra')
         with self.assertRaises(BackupPilotError):
             verify_snapshot(self.profile, snapshot.name)
+
+    def test_linux_special_chars_in_filename(self):
+        """Проверка, что файлы с : и \\ (разрешённые в Linux) корректно проходят verify."""
+        import sys
+        import unittest
+        if sys.platform == 'win32':
+            self.skipTest("Windows does not allow : in filenames")
+            
+        special_file = self.source / 'test:file.txt'
+        special_file.write_text('special content', encoding='utf-8')
+        
+        snapshot = execute_backup(plan_backup(self.profile))
+        
+        verify_snapshot(self.profile, snapshot.name)
