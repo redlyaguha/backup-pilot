@@ -1,5 +1,7 @@
-# Шаблон из задания. Pipeline продукта ещё не реализован: BP-21, BP-23.
-# Учебный шаблон: адаптируйте команды под выбранный стек.
+# Продуктовый pipeline GitFlic: реальные команды lint -> test -> package.
+# Скрипты реализованы в BP-21; package собирает .deb в dist/ и публикует его
+# артефактом. Runner должен иметь Python 3.11+ и dpkg-deb (есть в Astra SE 1.8;
+# для Docker-агента используйте debian-образ, например python:3.11).
 stages:
   - lint
   - test
@@ -21,4 +23,5 @@ package:
     - ./scripts/package.sh
   artifacts:
     paths:
-      - dist/
+      - dist/*.deb
+    expire_in: 1 week
