@@ -56,6 +56,12 @@ install -d -m 755 "$STAGE/var/lib/backup-pilot"
 install -d -m 755 "$STAGE/DEBIAN"
 install -m 644 "$ROOT/debian/control" "$STAGE/DEBIAN/control"
 install -m 755 "$ROOT/debian/postinst" "$STAGE/DEBIAN/postinst"
+install -m 755 "$ROOT/debian/prerm" "$STAGE/DEBIAN/prerm"
+install -m 755 "$ROOT/debian/postrm" "$STAGE/DEBIAN/postrm"
+
+# changelog -> /usr/share/doc/backup-pilot
+install -d -m 755 "$STAGE/usr/share/doc/backup-pilot"
+install -m 644 "$ROOT/debian/changelog" "$STAGE/usr/share/doc/backup-pilot/changelog.Debian"
 
 # build
 install -d -m 755 "$ROOT/dist"

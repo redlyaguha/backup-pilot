@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove)
+        # Остановить и отключить экземпляры таймеров профилей до удаления
+        # unit-шаблонов. На upgrade НЕ выполняем, чтобы расписание пережило
+        # обновление.
+        if command -v systemctl >/dev/null 2>&1; then
+            # systemctl stop поддерживает glob: останавливает и вручную
+            # запущенные экземпляры, у которых нет persistent-симлинков.
+            systemctl stop 'backup-pilot@*.timer' >/dev/null 2>&1 || true
+            # systemctl disable glob НЕ поддерживает: перебираем симлинки явно.
+            for link in /etc/systemd/system/*.wants/backup-pilot@*.timer \
+                        /etc/systemd/system/*.requires/backup-pilot@*.timer; do
+                [ -e "$link" ] || continue
+                systemctl disable "$(basename "$link")" >/dev/null 2>&1 || true
+            done
+        fi
+        ;;
+esac
+
+exit 0

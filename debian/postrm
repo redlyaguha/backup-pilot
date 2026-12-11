@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge)
+        # unit-файлы шаблонов уже удалены — заставить systemd забыть о них.
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload 2>/dev/null || true
+        fi
+        ;;
+esac
+
+case "$1" in
+    purge)
+        # Политика purge: пользовательские данные НЕ удаляются.
+        # - /var/lib/backup-pilot/<profile>/<snapshot> — резервные копии пользователя;
+        # - /etc/backup-pilot/profiles.d/*.toml — именные профили пользователя.
+        # dpkg удаляет только файлы/пустые каталоги, принадлежащие пакету, поэтому
+        # непустые пользовательские каталоги сохраняются автоматически. Системный
+        # пользователь backup-pilot намеренно НЕ удаляется, чтобы не осиротить
+        # права на сохранённые снапшоты.
+        ;;
+esac
+
+exit 0
