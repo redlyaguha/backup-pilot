@@ -26,3 +26,17 @@ test_verify_missing_file ... ok
 Ran 25 tests in 0.848s
 
 OK
+
+## 3. Повторный прогон после исправлений (code review fixes)
+
+Дата: 11.12.2026
+Commit: 70cd008
+Среда: Astra SE 1.8.1.6 x86_64, Python 3.11.2, пользователь bpuser.
+
+Внесены исправления по ревью:
+1. В `backup.py` SHA-256 считается потоково (блоками по 1 МБ) для защиты от MemoryError.
+2. В `integrity.py` разрешены символы `:` и `\` (валидные в Linux), но оставлена защита от `..` и абсолютных путей.
+3. Добавлен тест `test_linux_special_chars_in_filename`.
+
+Команда: PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3.11 -S -B -m unittest discover -s tests -v
+Результат: Ran 50 tests in 1.588s, OK (включая новый тест с двоеточием в имени файла).
