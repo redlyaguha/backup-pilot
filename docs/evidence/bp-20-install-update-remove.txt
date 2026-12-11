@@ -93,6 +93,12 @@ demo.toml                          # профиль сохранён
 Timer остановлен и отключён, enablement-симлинк вычищен, данные пользователя
 сохранены.
 
+Дополнительно проверен сценарий вручную запущенного timer без enablement-симлинка
+(`systemctl start backup-pilot@demo.timer` без `enable`): после `apt remove`
+экземпляр также `inactive` — `systemctl stop 'backup-pilot@*.timer'` (glob)
+останавливает и такие экземпляры, а симлинки вычищаются отдельным перебором
+(`disable` glob не поддерживает).
+
 ## Purge
 
 ```sh
