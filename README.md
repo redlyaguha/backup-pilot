@@ -1,13 +1,13 @@
 # Backup Pilot
 
 Учебный менеджер резервного копирования для **Astra Linux Special Edition 1.8 x86-64**.
-Кейс 04, проектный практикум МТУСИ. Имя будущего Debian-пакета и команды: `backup-pilot`.
+Кейс 04, проектный практикум МТУСИ. Имя Debian-пакета и команды: `backup-pilot`.
 
 **Состояние прототипа в этой ветке:** работают TOML-профили, копирование
 обычных файлов с исключениями, список завершённых snapshot, dry-run и общие ошибки.
 BP-10 добавляет управление таймерами systemd. Для установки unit и проверки журнала
 см. [руководство администратора](docs/admin-guide.md#расписание-systemd-bp-10).
-SHA-256/verify, retention, restore и `.deb` относятся к следующим задачам.
+SHA-256/verify, retention, restore относятся к следующим задачам. Скрипт сборки `.deb` доступен в этой ветке.
 
 ## Запуск прототипа из исходников
 
@@ -111,22 +111,23 @@ GitHub используется для разработки и задач по �
 исходники и работающий `lint → test → package` в **GitFlic** (задача BP-23). Финальные
 ветки и теги должны совпадать по SHA на обеих площадках.
 
-GitHub Actions (`.github/workflows/`):
-- `branch-policy` — разрешённые маршруты веток (`feature/* → dev`, `dev → prod`);
-- `repository-checks` — структура репозитория и unit-тесты прототипа;
-- `product` — продуктовый `lint → test → package` с `.deb`-артефактом (BP-22).
+GitHub Actions проверяет маршрут PR, структуру и тесты. Продуктовый workflow
+отслеживается отдельно в BP-22.
 
-`gitflic-ci.yaml` выполняет те же реальные команды `scripts/lint.sh → test.sh → package.sh`
-и публикует `dist/*.deb` артефактом.
+Для GitFlic подготовлен `gitflic-ci.yaml`. После успешных lint и test
+задача package собирает `.deb`, проверяет метаданные и сохраняет `dist/`
+с пакетом и файлом SHA256SUMS. [Перенос веток, проверка SHA и запуск CI](docs/gitflic.md).
 
-Зеркало GitFlic: **ссылка будет добавлена после предоставления доступа** (BP-23, `status: invite-pending`).
+**BP-23 открыта.** Доступ к GitFlic запрошен. Зеркало и успешный запуск на
+финальном `prod` пока не подтверждены.
 
-## Будущая установка
+## Сборка и установка на учебной Astra
 
-`.deb` пока отсутствует. После реализации и проверки на чистой Astra ожидается:
+Соберите пакет в чистой рабочей копии с Python 3.11+ и `dpkg-deb`.
 
 ```sh
-sudo apt install ./dist/backup-pilot_<version>_amd64.deb
+sh scripts/package.sh
+sudo apt install ./dist/backup-pilot_*_amd64.deb
 backup-pilot --help
 backup-pilot --version
 dpkg -L backup-pilot

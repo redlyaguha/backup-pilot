@@ -1,7 +1,4 @@
-# Продуктовый pipeline GitFlic: реальные команды lint -> test -> package.
-# Скрипты реализованы в BP-21; package собирает .deb в dist/ и публикует его
-# артефактом. Runner должен иметь Python 3.11+ и dpkg-deb (есть в Astra SE 1.8;
-# для Docker-агента используйте debian-образ, например python:3.11).
+# Shell runner: Python 3.11+, dpkg-deb, coreutils. Docker runner:
 stages:
   - lint
   - test
@@ -9,19 +6,25 @@ stages:
 
 lint:
   stage: lint
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/lint.sh
+    - sh scripts/lint.sh
 
 test:
   stage: test
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/test.sh
+    - sh scripts/test.sh
 
 package:
   stage: package
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/package.sh
+    - sh scripts/package.sh
+    - test "$(dpkg-deb -f dist/backup-pilot_*_amd64.deb Package)" = backup-pilot
+    - dpkg-deb --contents dist/backup-pilot_*_amd64.deb
+    - sha256sum dist/backup-pilot_*_amd64.deb > dist/SHA256SUMS
   artifacts:
     paths:
-      - dist/*.deb
+      - dist/
     expire_in: 1 week
