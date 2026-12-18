@@ -5,7 +5,7 @@
 ## Выберите один из двух проходов
 
 1. **Чистая установка.** Установите кандидат по [README](../README.md), убедитесь, что таймер сам не запустился. Создайте профиль и включите таймер по инструкции ниже. Перейдите к разделу «Проверка и отключение».
-2. **Обновление.** На втором чистом снимке скачайте оба пакета и SHA256SUMS из [выпуска](https://github.com/redlyaguha/backup-pilot/releases/tag/v1.0.0-rc.2). Сначала установите предыдущую учебную версию.
+2. **Обновление.** На втором чистом снимке скачайте оба пакета и SHA256SUMS из [выпуска](https://github.com/redlyaguha/backup-pilot/releases/tag/v1.0.0-rc.3). Сначала установите предыдущую учебную версию.
 
 ```sh
 sha256sum -c SHA256SUMS && sudo apt install ./backup-pilot_0.1.1_amd64.deb
@@ -51,7 +51,7 @@ old=$(sudo -u backup-pilot backup-pilot snapshots bptest | tail -n 1)
 base=/var/lib/backup-pilot/bptest
 test -n "$old" &&
 sudo cmp "$base/source/example" "$base/backups/bptest/$old/data/example" &&
-sudo apt install ./backup-pilot_1.0.0.rc.2_amd64.deb
+sudo apt install ./backup-pilot_1.0.0.rc.3_amd64.deb
 dpkg-query -W backup-pilot
 systemctl is-enabled backup-pilot@bptest.timer
 systemctl is-active backup-pilot@bptest.timer
@@ -60,7 +60,7 @@ sudo -u backup-pilot backup-pilot verify bptest "$old"
 echo "$?"
 ```
 
-Ожидаются версия `1.0.0~rc.2`, `enabled`, `active` и успешный cmp. В 0.1.1 нет манифеста SHA-256. Старая копия остаётся на диске, её verify и restore возвращают 5. Не удаляйте её. Дождитесь следующего запуска на новой версии и проверьте новую копию.
+Ожидаются версия `1.0.0~rc.3`, `enabled`, `active` и успешный cmp. В 0.1.1 нет манифеста SHA-256. Старая копия остаётся на диске, её verify и restore возвращают 5. Не удаляйте её. Дождитесь следующего запуска на новой версии и проверьте новую копию.
 
 ```sh
 new=$(sudo -u backup-pilot backup-pilot snapshots bptest | tail -n 1)
@@ -69,7 +69,7 @@ sudo -u backup-pilot backup-pilot verify bptest "$new"
 sh /usr/lib/backup-pilot/accept-installed.sh
 ```
 
-Ожидается `Snapshot: OK` и пять PASS. Если ID ещё не изменился, проверьте журнал и состояние службы.
+Ожидается `Snapshot: OK` и десять PASS (A1–A5, TOML, ACCESS, WRITE, LOCK, APPLY). Если ID ещё не изменился, проверьте журнал и состояние службы.
 
 ## Проверка и отключение
 

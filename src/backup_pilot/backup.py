@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -16,6 +17,8 @@ from .errors import BackupPilotError
 from .profiles import Profile, check_plain_path, validate_paths
 
 SNAPSHOT_ID = re.compile(r'\d{8}T\d{12}Z-[0-9a-f]{8}', re.ASCII)
+# Leave room for Python's recursive, fd-based shutil.rmtree during retention.
+MAX_DIRECTORY_DEPTH = 512
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,10 @@ def plan_backup(profile: Profile) -> BackupPlan:
                 continue
             mode = path.lstat().st_mode
             if stat.S_ISDIR(mode):
+                if len(relative.parts) > MAX_DIRECTORY_DEPTH:
+                    raise BackupPilotError(
+                        f'Вложенность больше {MAX_DIRECTORY_DEPTH} каталогов. '
+                        'Исключите глубокий каталог или выберите источник внутри него.')
                 directories.append(relative)
                 if not excluded(relative.as_posix() + '/'):
                     visit(path)
@@ -120,7 +127,13 @@ def _execute_backup_locked(plan: BackupPlan) -> Path:
             raise BackupPilotError(f'Исходный файл изменился: {source}. Повторите запуск.', 4)
 
         dest_file = data / entry.relative
-        shutil.copy2(source, dest_file, follow_symlinks=False)
+        # A group-readable source may deny its owner read access. The copy
+        # belongs to the operator, so it must have its own private mode.
+        shutil.copyfile(source, dest_file, follow_symlinks=False)
+        if not stat.S_ISREG(dest_file.lstat().st_mode):
+            raise BackupPilotError('Во время копирования изменился тип файла.', 4)
+        if os.name == 'posix':
+            dest_file.chmod(0o600, follow_symlinks=False)
 
         if file_signature(source) != entry.signature:
             raise BackupPilotError(f'Исходный файл изменился при копировании: {source}. Повторите запуск.', 4)
