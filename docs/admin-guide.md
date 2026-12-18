@@ -1,171 +1,51 @@
-# Руководство администратора
+# Установка, расписание и откат
 
-**Статус:** описано расписание BP-10. Упаковка и испытания пакета входят в BP-17 и BP-20–24.
+Работайте на чистой учебной Astra SE 1.8 x86-64. Сохраните снимок ВМ. Запишите версию ОС, режим защиты, `python3 -V` и `systemctl --version`. Для чистой установки следуйте [README](../README.md). Для обновления сначала проверьте SHA256SUMS из [комплекта приёмки](https://github.com/redlyaguha/backup-pilot/releases/tag/v1.0.0-rc.1) и выполните `sudo apt install ./backup-pilot_0.1.1_amd64.deb`, затем выполните те же команды установки кандидата. Сверьте версии через `dpkg-query -W backup-pilot`. Сохраните тестовый профиль, копию и состояние включённого таймера между установками.
 
-Целевая среда — Astra Linux Special Edition 1.8 x86-64. Сначала подготовить отдельную чистую
-ВМ со snapshot, учебного пользователя и тестовые source/destination. Записать версии ОС,
-Python, systemd и Debian-инструментов, режим защищённости, права и ограничения стенда.
+## Расписание systemd
 
-## Расписание systemd (BP-10)
-
-Подготовьте доверенную установку CLI по пути `/usr/bin/backup-pilot` и установите
-шаблоны `systemd/backup-pilot@.service` и `systemd/backup-pilot@.timer` в стандартный
-каталог системных unit. Выполните `sudo systemctl daemon-reload`. Шаблон таймера
-получает календарь при явном `schedule enable`.
-
-Служба по умолчанию запускается как системный пользователь `backup-pilot`. Создайте
-эту учётную запись при установке. На стенде можно назначить существующего
-непривилегированного пользователя, например `bpuser`, через `User=bpuser` в drop-in
-службы. Дайте этой учётной записи чтение профиля и источника и запись в каталог
-назначения. Профили и unit держите под управлением root, без права записи для службы.
-
-Для таймера используется профиль `/etc/backup-pilot/profiles.d/demo.toml` с
-`name = "demo"`. Задайте поле `schedule` в формате OnCalendar, например
-`schedule = "Mon..Fri *-*-* 22:30:00"`. Время без явного часового пояса трактуется
-в часовом поясе стенда. Синтаксис проверяет `systemd-analyze calendar`.
+Пакет устанавливает шаблоны и создаёт непривилегированную учётную запись `backup-pilot`. Следующий пример предназначен для чистой ВМ без существующего профиля `bptest`. Для проверки обновления его можно выполнить до установки кандидата.
 
 ```sh
-backup-pilot schedule demo enable --dry-run
-backup-pilot schedule demo status
-sudo backup-pilot schedule demo enable
-backup-pilot schedule demo status
-sudo journalctl -u backup-pilot@demo.service
-backup-pilot schedule demo disable --dry-run
-sudo backup-pilot schedule demo disable
+sudo install -d -o root -g root -m 0755 /var/lib/backup-pilot/bptest
+sudo install -d -o backup-pilot -g backup-pilot -m 0700 /var/lib/backup-pilot/bptest/source /var/lib/backup-pilot/bptest/backups
+sudo -u backup-pilot sh -c 'echo demo > /var/lib/backup-pilot/bptest/source/example'
+sudo install -m 0644 -o root -g root /dev/stdin /etc/backup-pilot/profiles.d/bptest.toml <<'EOF'
+name = "bptest"
+source = "/var/lib/backup-pilot/bptest/source"
+destination = "/var/lib/backup-pilot/bptest/backups"
+exclude = ["*.tmp"]
+keep_last = 2
+schedule = "*-*-* *:*:00"
+EOF
+sudo -u backup-pilot backup-pilot run bptest --dry-run
+sudo backup-pilot schedule bptest enable --dry-run
+sudo backup-pilot schedule bptest enable
+backup-pilot schedule bptest status
 ```
 
-Статус показывает загрузку unit, состояние таймера, включение при загрузке,
-календарь и ближайшее срабатывание. Пропущенные запуски при выключенной ВМ
-не догоняются. Отключение останавливает будущие срабатывания и сохраняет
-календарь. Уже запущенная копия завершается самостоятельно. Статус и отключение
-доступны даже после удаления профиля.
-
-После изменения `schedule` повторите `enable --dry-run`, затем `enable`.
-Программа записывает календарь в
-`/etc/systemd/system/backup-pilot@demo.timer.d/50-backup-pilot-schedule.conf`.
-При ошибке systemctl она восстанавливает прежний drop-in и состояние таймера.
-Если сам откат завершился ошибкой, проверьте `systemctl status` и сохранённое
-расписание перед повтором. Для возврата к прежнему календарю после успешного
-обновления верните прежнее значение в TOML и повторите `enable`.
-
-## Учебный стенд Astra SE 1.8 (BP-02)
-
-**Статус:** технические критерии BP-02 проверены 05.11.2026 на установленной Astra.
-Фактический вывод — `docs/evidence/bp-02-stand.txt`. Чистая загрузка проверена без
-CD-привода; root находится на `/dev/vda2 ext4`. Ревью и слияние PR выполняются отдельно.
-
-### Зафиксированная среда
-
-| Параметр | Значение |
-|---|---|
-| ОС | Astra Linux Special Edition 1.8 x86-64, build `1.8.1.6` |
-| Ядро | `6.1.90-1-generic` |
-| Режим защищённости | `base(orel)`, mode 0 |
-| Python | Python 3.11.2, `tomllib: OK` |
-| systemd | 252 (`252.17-1~deb12u1astra.se1+ci13`) |
-| dpkg / dpkg-deb / apt | dpkg 1.21.22 / dpkg-deb 1.21.22 / apt 2.6.1 |
-| Виртуализация | UTM 4.7.5 / QEMU, эмуляция x86_64 на Apple M2: 1 vCPU, 2048 МиБ RAM, VirtIO 30 ГиБ, UEFI |
-| Snapshot | `clean-install` — после установки с frozen ISO; `stand-ready` — после подготовки стенда |
-
-### Подготовка ВМ
-
-1. Создать ВМ x86-64 (на Apple Silicon — UTM в режиме эмуляции). Образ Astra SE 1.8 брать
-   только из официального источника; в Git образы и диски ВМ не добавляются.
-   Пример для UTM (QEMU): архитектура x86_64, машина q35, UEFI, 1 vCPU, 2048 МиБ RAM, диск VirtIO 30 ГиБ,
-   CD-привод IDE, сеть «Emulated» с пробросом `127.0.0.1:2223 → 22` для SSH (`ssh -p 2223 ...`).
-   В UTM здесь используются полные клоны остановленной ВМ как точки отката: `utmctl clone <UUID> --name clean-install`.
-   Бинарник macOS: `/Applications/UTM.app/Contents/MacOS/utmctl`.
-   Аналогично сохранить stand-ready после подготовки. Встроенный qemu-img.framework
-   не является самостоятельной CLI-командой; для qemu-img нужен отдельный исполняемый файл.
-2. Для этой конфигурации UTM потребовался `noapic`: без него возникал сбой IO-APIC timer.
-   Дополнительный аргумент QEMU: `-machine i8042=on,hpet=on`. Штатный ISO сохранён без изменений;
-   для загрузки Live использован производный ISO. Воспроизведение на macOS с Python 3.11+:
-
-   ```sh
-   python3 scripts/stand/make-utm-live-iso.py /путь/astra-se-1.8.1-amd64.iso /путь/astra-utm-live.iso
-   ```
-
-   Скрипт принимает только ISO с зафиксированным размером и SHA-256 (см. evidence), меняет две
-   строки EFI GRUB с сохранением длины и не перезаписывает существующий output. В Live включены
-   serial-консоль и root debug shell для диагностики. Этот ISO отключается перед приёмкой;
-   в установленном GRUB остаётся только `noapic console=ttyS0,115200n8`, без debug shell.
-3. Для диска 30 ГиБ выбрать шаблон разметки `minimal` (EFI 600 МиБ, остальное ext4);
-   `default` требует не менее 40 ГиБ. Выбрать базовый режим Orel (mode 0), без графического
-   окружения Fly. Установить `python3`, `openssh-server`, `git`, `sudo`, `qemu-guest-agent`
-   и штатные `astra-safepolicy`, `parsec`; использовать generic-ядро Astra. Пакеты Parsec
-   нужны и в Orel: конфигурация SSH использует штатные PAM-модули cap/aud/mac.
-   Создать администратора стенда; пароли и SSH-ключи нигде в репозитории не указываются.
-4. Завершить установку, перезагрузиться с диска без ISO и сделать snapshot `clean-install`.
-   Источник пакетов этого стенда — frozen ISO 1.8.1.6; обновления из сети отдельно не проверены.
-   Этот клон без исходников проекта используется для приёмки пакета (P1, BP-24).
-
-На этом стенде установка была прервана на 37% и восстановлена без форматирования:
-`dpkg --configure -a`, штатные пакеты с ISO (включая Parsec для PAM), GRUB UEFI и режим Orel.
-Временные monitor/VNC и CD-привод удалены после диагностики. Режимы Voronezh/Smolensk,
-Hardened-ядро и сетевые обновления на этом стенде не проверены.
-
-### Учебный пользователь и данные
-
-Администратор стенда — `bpadmin` (группа `astra-admin`, sudo с паролем); root заблокирован.
-Учётные данные хранятся вне репозитория. Фактические скрипты на ВМ:
-`/opt/backup-pilot-stand/prepare-stand.sh` и `collect-stand-info.sh`.
-
-Скопировать на ВМ каталог `scripts/stand/` (или клонировать репозиторий в домашний каталог
-администратора) и выполнить:
+В Bash дождитесь ближайшей полной минуты и завершения службы. Проверьте появление нового ID и успешный запуск в журнале. После проверки отключите расписание.
 
 ```sh
-sh scripts/stand/prepare-stand.sh            # план, ничего не меняет
-sudo sh scripts/stand/prepare-stand.sh --apply
+sudo journalctl -u backup-pilot@bptest.service -n 30 --no-pager
+sudo -u backup-pilot backup-pilot snapshots bptest
+sudo backup-pilot schedule bptest disable --dry-run
+sudo backup-pilot schedule bptest disable
+backup-pilot schedule bptest status
 ```
 
-Скрипт создаёт:
+Настройки сохраняются в `/etc/systemd/system/backup-pilot@bptest.timer.d/50-backup-pilot-schedule.conf`. Повторный enable применяет новый OnCalendar. При сбое CLI пытается вернуть старую конфигурацию и состояние. Если откат не завершился, остановите таймер, проверьте журнал и вернитесь к снимку ВМ. Не разрешайте другим пользователям изменять профили, копии или родительские каталоги.
 
-| Объект | Владелец / права | Назначение |
-|---|---|---|
-| пользователь `bpuser` | без пароля, без `sudo`/`astra-admin` | непривилегированный запуск, проверки отказа доступа |
-| `/srv/backup-pilot-demo/` | `root:root`, 0755 | корень учебных данных |
-| `/srv/backup-pilot-demo/source/` | `bpuser:bpuser`, 0750 | источник профиля `examples/profile.toml` |
-| `/srv/backup-pilot-demo/backups/` | `bpuser:bpuser`, 0750 | назначение копий |
-| `source/docs/readme.txt` | 0640 | обычный файл, должен попасть в копию (A1) |
-| `source/notes.tmp`, `source/cache/item.txt` | 0640 | исключаются правилами `*.tmp` и `cache/**` (A1) |
-| `source/bin/sample.bin` | 0640 | детерминированные 64 КиБ для побайтного restore (A4) |
+## Удаление и возврат
 
-Повторный запуск проверяет тип, владельца, группу и права существующих объектов.
-При несовпадении скрипт останавливается и сообщает ожидаемое значение.
-Подкаталоги и файлы в `source` создаёт непривилегированный пользователь.
-Имя пользователя и корень можно переопределить через `BP_USER` и `BP_ROOT`.
-У пользователя должна быть только одноимённая группа. Компоненты пути до `BP_ROOT`
-должны принадлежать root и быть защищены от записи другими пользователями.
-Работа от имени учебного пользователя: `sudo -iu bpuser`.
-
-После подготовки сделать snapshot `stand-ready`.
-
-### Проверка и фиксация
+На отдельном проходе оставьте таймер включённым перед удалением. Дождитесь окончания копирования. Выполните по очереди
 
 ```sh
-sudo sh scripts/stand/collect-stand-info.sh > docs/evidence/bp-02-stand.txt
+sudo apt remove backup-pilot
+systemctl is-active backup-pilot@bptest.timer
+sudo apt purge backup-pilot
+sudo test -f /etc/backup-pilot/profiles.d/bptest.toml
+sudo ls /var/lib/backup-pilot/bptest/backups/bptest
 ```
 
-Скрипт ничего не меняет и не выводит имя машины, сетевые адреса и учётные записи,
-кроме `bpuser`. Перед коммитом всё равно просмотреть файл. Проверка считается пройденной,
-если в выводе нет `FAIL` и `NOT FOUND`, `tomllib: OK`, права каталогов и файлов
-соответствуют таблице, а SHA-256 файла `bin/sample.bin` равен
-`7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2`.
-
-Сброс стенда — остановить рабочую ВМ и использовать сохранённый клон `stand-ready`
-(или `clean-install` для приёмки пакета). Не запускать исходную ВМ и её клон одновременно:
-у них одинаковый локальный проброс SSH-порта.
-
-Плановые пути установки и служебных данных — в `architecture.md`. Описать зависимости,
-конфигацию `/etc/backup-pilot/`, пользователя службы, права 0700 на закрытые служебные каталоги,
-установку/обновление/удаление, включение и остановку timer, просмотр journald, dry-run и откат расписания.
-Пакет не включает и не запускает боевой профиль автоматически.
-
-Remove не удаляет резервные копии и чужие данные. Purge затрагивает только явно перечисленные
-файлы пакета; пользовательские копии сохраняются. Это проектная политика, которую нужно
-подтвердить реальными maintainer scripts и испытаниями.
-
-CI: сначала локально работающие `scripts/lint.sh`, `test.sh`, `package.sh`, затем GitHub Actions
-и GitFlic `lint → test → package` с `.deb` в artifacts. Секреты — только CI variables.
-На GitFlic должны присутствовать `prod`, `dev` и финальные теги с теми же SHA, что на GitHub.
-Контейнерные проверки дополняют, но не заменяют испытания systemd/пакета на Astra-ВМ.
+Ожидается неактивный или отсутствующий таймер и сохранение профиля и данных. Пользователь службы остаётся владельцем копий. Для возврата к 0.1.1 восстановите снимок ВМ либо после удаления установите сохранённый `sudo apt install ./backup-pilot_0.1.1_amd64.deb`. Старая программа не поддерживает все команды кандидата. До возврата сохраните новые данные отдельно.

@@ -1,5 +1,4 @@
-# Шаблон из задания. Pipeline продукта ещё не реализован: BP-21, BP-23.
-# Учебный шаблон: адаптируйте команды под выбранный стек.
+# Shell runner: Python 3.11+, dpkg-deb, coreutils. Docker runner:
 stages:
   - lint
   - test
@@ -7,18 +6,34 @@ stages:
 
 lint:
   stage: lint
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/lint.sh
+    - sh scripts/lint.sh
 
 test:
   stage: test
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/test.sh
+    - |
+      if [ "$(id -u)" = 0 ]; then
+        work=$(mktemp -d)
+        cp -R src tests scripts backup-pilot examples "$work/"
+        chown -R nobody "$work"
+        cd "$work"
+        runuser -u nobody -- sh scripts/test.sh
+      else
+        sh scripts/test.sh
+      fi
 
 package:
   stage: package
+  image: python:3.11-slim-bookworm
   script:
-    - ./scripts/package.sh
+    - sh scripts/package.sh
+    - test "$(dpkg-deb -f dist/backup-pilot_*_amd64.deb Package)" = backup-pilot
+    - dpkg-deb --contents dist/backup-pilot_*_amd64.deb
+    - cd dist && sha256sum -c SHA256SUMS
   artifacts:
     paths:
       - dist/
+    expire_in: 1 week

@@ -1,34 +1,57 @@
-# Руководство пользователя
+# Проверка копии и восстановление
 
-## Формат preview копирования
+Команды выполняются последовательно в одном терминале без sudo. Каждый запуск получает отдельный учебный каталог.
 
-`run <profile> --dry-run` выводит пути в формате JSON-строк. Например:
-
-```text
-Назначение: "/srv/backup-pilot-demo/backups/demo/<new-snapshot>/data"
-mkdir "."
-copy "readme.txt"
-copy "a\ncopy nonexistent.txt"
+```sh
+umask 077
+work=$(mktemp -d /tmp/bp-user.XXXXXXXX) && cd "$work" || exit 1
+mkdir source profiles
+printf 'данные\n' > source/keep.txt
+echo skip > source/skip.tmp
+cat > profiles/demo.toml <<EOF
+name = "demo"
+source = "$work/source"
+destination = "$work/backups"
+exclude = ["*.tmp"]
+keep_last = 2
+schedule = "daily"
+EOF
+bp() { backup-pilot --profiles-dir "$work/profiles" "$@"; }
+bp profiles list
+bp profiles validate --config profiles/demo.toml
+bp run demo --dry-run
+test ! -e backups
 ```
 
-Последняя строка — один файл с переводом строки в имени. Управляющие символы,
-кавычки, обратный слеш и не-ASCII символы экранируются; каждая операция занимает
-одну строку. Preview не создаёт каталоги или копии.
+Ожидаются имя `demo`, `Профиль demo: OK` и план с `keep.txt`. Путь назначения и источник должны быть раздельными. Маски применяются к относительному пути, `*.tmp` действует и во вложенных каталогах.
 
-Для расписания используйте `backup-pilot schedule demo status`. Подготовка профиля,
-preview, включение и отключение описаны в [руководстве администратора](admin-guide.md#расписание-systemd-bp-10).
+```sh
+for i in 1 2 3; do echo "$i" >> source/keep.txt; bp run demo || break; done
+bp snapshots demo
+id=$(bp snapshots demo | tail -n 1)
+bp verify demo "$id"
+bp restore demo "$id" --dry-run
+bp restore demo "$id" --to "$work/recovered"
+cmp source/keep.txt recovered/keep.txt
+test ! -e recovered/skip.tmp
+bp prune demo
+bp prune demo --apply
+bp snapshots demo
+```
 
-**Проект пользовательского пути:** установка пакета, verify, restore и prune
-входят в следующие задачи. Проверка полного руководства входит в BP-19 и BP-26.
+После трёх запусков видно три ID. Проверка печатает `Snapshot: OK`, успешный `cmp` молчит. План очистки показывает старейший ID, после применения остаётся две копии. Без `--to` создаётся `./restored/demo-ID`. Список, проверка и восстановление работают при утраченном источнике. Для записи нужен доступ к блокировке в хранилище.
 
-Пользовательский путь: установить проверенный `.deb` → создать профиль по примеру → validate →
-`run <profile> --dry-run` → `run <profile>` → `snapshots` → `verify` → `restore` в новый каталог.
-Перед удалением старых версий выполнить `prune <profile> --dry-run`, проверить список и затем `--apply`.
+## Отказной сценарий
 
-В финальной версии описать точные команды установки, создания/проверки профиля, исключений,
-расписания, резервного копирования, контроля целостности, retention и восстановления;
-привести реальный ожидаемый вывод и действия при ошибках прав/диска/повреждения.
-Не предлагать восстановление поверх оригинала. Для обычных операций не использовать sudo без необходимости.
+Только в созданном выше учебном каталоге повторите восстановление в занятую цель и испортите учебную копию.
 
-Приёмка руководства: другой участник на новой Astra выполняет основной и отказной сценарий
-только по README и этому документу. До такой проверки документ не считается готовым.
+```sh
+bp restore demo "$id" --to "$work/recovered"
+echo "$?"
+printf X | dd of="$work/backups/demo/$id/data/keep.txt" bs=1 count=1 conv=notrunc status=none
+bp verify demo "$id"
+echo "$?"
+cmp source/keep.txt recovered/keep.txt
+```
+
+Первый код равен 2, второй равен 5. Уже восстановленный файл сохраняется. Коды 3, 4 и 6 означают соответственно отказ доступа, ошибку ввода-вывода или внешней команды и занятую операцию. Проверьте права, свободное место или дождитесь завершения процесса. При ошибке целостности выберите другую проверенную версию.

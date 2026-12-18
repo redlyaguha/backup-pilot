@@ -36,7 +36,7 @@ def check_plain_path(path: Path) -> None:
             raise BackupPilotError(f'Symlink не поддерживается: {part}. Укажите обычный путь.')
 
 
-def validate_paths(profile: Profile) -> None:
+def validate_paths(profile: Profile, *, allow_missing=False) -> None:
     check_name(profile.name)
     for path in (profile.source, profile.destination):
         if not path.is_absolute() or '..' in path.parts:
@@ -49,9 +49,11 @@ def validate_paths(profile: Profile) -> None:
     try:
         source_mode = profile.source.stat().st_mode
     except FileNotFoundError as exc:
-        raise BackupPilotError(f'Источник не существует: {profile.source}. Проверьте профиль.') from exc
-    if not stat.S_ISDIR(source_mode):
-        raise BackupPilotError(f'Источник должен быть каталогом: {profile.source}.')
+        if not allow_missing:
+            raise BackupPilotError(f'Источник не существует: {profile.source}. Проверьте профиль.') from exc
+    else:
+        if not stat.S_ISDIR(source_mode):
+            raise BackupPilotError(f'Источник должен быть каталогом: {profile.source}.')
     for part in (*reversed(profile.destination.parents), profile.destination):
         try:
             mode = part.stat().st_mode
@@ -61,7 +63,7 @@ def validate_paths(profile: Profile) -> None:
             raise BackupPilotError(f'Назначение или его родитель — не каталог: {part}.')
 
 
-def load_profile(path: Path) -> Profile:
+def load_profile(path: Path, *, allow_missing=False) -> Profile:
     check_plain_path(path.absolute())
     try:
         if not stat.S_ISREG(path.lstat().st_mode):
@@ -91,13 +93,13 @@ def load_profile(path: Path) -> Profile:
         raise BackupPilotError('exclude: нужен список непустых относительных glob без .. и обратного слеша.')
     profile = Profile(data['name'], Path(data['source']), Path(data['destination']),
                       tuple(patterns), data['keep_last'], data['schedule'])
-    validate_paths(profile)
+    validate_paths(profile, allow_missing=allow_missing)
     return profile
 
 
-def load_named_profile(directory: Path, name: str) -> Profile:
+def load_named_profile(directory: Path, name: str, *, allow_missing=False) -> Profile:
     check_name(name)
-    profile = load_profile(directory / f'{name}.toml')
+    profile = load_profile(directory / f'{name}.toml', allow_missing=allow_missing)
     if profile.name != name:
         raise BackupPilotError(f'Поле name должно совпадать с именем файла: {name}.toml.')
     return profile

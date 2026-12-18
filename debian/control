@@ -1,8 +1,8 @@
 Package: backup-pilot
-Version: 0.1.0
+Version: 1.0.0~rc.1
 Architecture: amd64
 Maintainer: Backup Pilot Team <backup-pilot@localhost>
-Depends: python3 (>= 3.11), systemd
+Depends: python3 (>= 3.11), systemd, adduser
 Section: admin
 Priority: optional
 Description: local backup manager for Astra Linux SE 1.8

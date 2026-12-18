@@ -13,4 +13,8 @@ if ! getent passwd backup-pilot >/dev/null 2>&1; then
         --disabled-login --shell /usr/sbin/nologin backup-pilot
 fi
 
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+
 exit 0

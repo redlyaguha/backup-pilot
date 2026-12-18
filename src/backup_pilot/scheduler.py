@@ -43,6 +43,10 @@ class DropInState:
 
 def read_drop_in(path: Path) -> DropInState:
     check_plain_path(path)
+    if path.parent.exists():
+        parent = path.parent.lstat()
+        if parent.st_uid != os.geteuid() or parent.st_mode & 0o022:
+            raise BackupPilotError(f'Небезопасный каталог настройки: {path.parent}.', 3)
     try:
         info = path.lstat()
     except FileNotFoundError:
