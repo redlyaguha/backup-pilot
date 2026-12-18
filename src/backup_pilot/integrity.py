@@ -18,6 +18,11 @@ def _safe_relative(name):
         return False
     if os.name == 'nt' and (':' in name or '\\' in name):
         return False
+    try:
+        if os.fsdecode(os.fsencode(name)) != name:
+            return False
+    except UnicodeError:
+        return False
     return all(part not in ('', '.', '..') for part in name.split('/'))
 
 
@@ -63,7 +68,7 @@ def _manifest(profile, snapshot_id):
                 or len(set(dirs)) != len(dirs) or seen.intersection(dirs)):
             raise ValueError('directory list')
         return snapshot, files, manifest.get('directories')
-    except (FileNotFoundError, KeyError, ValueError, TypeError, UnicodeError) as exc:
+    except (FileNotFoundError, KeyError, ValueError, TypeError, RecursionError) as exc:
         raise BackupPilotError('Некорректные или отсутствующие метаданные snapshot/manifest.', 5) from exc
 
 
@@ -73,6 +78,26 @@ def read_manifest(profile, snapshot_id):
 
 def verify_snapshot(profile, snapshot_id):
     snapshot, files, directories = _manifest(profile, snapshot_id)
+    expected = {item['path'] for item in files}
+    actual, folders = set(), set()
+    root = snapshot / 'data'
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            mode = path.lstat().st_mode
+            name = path.relative_to(root).as_posix()
+            if stat.S_ISREG(mode):
+                actual.add(name)
+            elif stat.S_ISDIR(mode):
+                folders.add(name)
+                pending.append(path)
+            else:
+                raise BackupPilotError('Integrity violation: специальный файл.', 5)
+    missing = expected - actual
+    if missing:
+        raise BackupPilotError('Integrity violation: файл отсутствует ' + min(missing), 5)
+    if actual != expected or (directories is not None and set(directories) != folders):
+        raise BackupPilotError('Integrity violation: состав копии не совпадает с manifest.', 5)
     for item in files:
         path = snapshot / 'data' / item['path']
         try:
@@ -89,21 +114,4 @@ def verify_snapshot(profile, snapshot_id):
             raise BackupPilotError('Integrity violation: файл отсутствует ' + item['path'], 5) from exc
         except BackupPilotError as exc:
             raise BackupPilotError(str(exc), 5) from exc
-    expected = {item['path'] for item in files}
-    actual, folders = set(), set()
-    root = snapshot / 'data'
-    pending = [root]
-    while pending:
-        for path in pending.pop().iterdir():
-            mode = path.lstat().st_mode
-            name = path.relative_to(root).as_posix()
-            if stat.S_ISREG(mode):
-                actual.add(name)
-            elif stat.S_ISDIR(mode):
-                folders.add(name)
-                pending.append(path)
-            else:
-                raise BackupPilotError('Integrity violation: специальный файл.', 5)
-    if actual != expected or (directories is not None and set(directories) != folders):
-        raise BackupPilotError('Integrity violation: состав копии не совпадает с manifest.', 5)
     return snapshot, files, sorted(folders)
