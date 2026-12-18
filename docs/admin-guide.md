@@ -1,13 +1,13 @@
 # Установка, расписание и откат
 
-Работайте на чистой учебной Astra SE 1.8 x86-64. Сохраните снимок ВМ. Запишите версию ОС, режим защиты, `python3 -V` и `systemctl --version`. Для чистой установки следуйте [README](../README.md). Для обновления сначала установите учебную версию 0.1.1 из комплекта приёмки, затем выполните те же команды установки кандидата. Сверьте версии через `dpkg-query -W backup-pilot`. Сохраните тестовый профиль, копию и состояние включённого таймера между установками.
+Работайте на чистой учебной Astra SE 1.8 x86-64. Сохраните снимок ВМ. Запишите версию ОС, режим защиты, `python3 -V` и `systemctl --version`. Для чистой установки следуйте [README](../README.md). Для обновления сначала проверьте SHA256SUMS из [комплекта приёмки](https://github.com/redlyaguha/backup-pilot/releases/tag/v1.0.0-rc.1) и выполните `sudo apt install ./backup-pilot_0.1.1_amd64.deb`, затем выполните те же команды установки кандидата. Сверьте версии через `dpkg-query -W backup-pilot`. Сохраните тестовый профиль, копию и состояние включённого таймера между установками.
 
 ## Расписание systemd
 
 Пакет устанавливает шаблоны и создаёт непривилегированную учётную запись `backup-pilot`. Следующий пример предназначен для чистой ВМ без существующего профиля `bptest`. Для проверки обновления его можно выполнить до установки кандидата.
 
 ```sh
-sudo mkdir /var/lib/backup-pilot/bptest
+sudo install -d -o root -g root -m 0755 /var/lib/backup-pilot/bptest
 sudo install -d -o backup-pilot -g backup-pilot -m 0700 /var/lib/backup-pilot/bptest/source /var/lib/backup-pilot/bptest/backups
 sudo -u backup-pilot sh -c 'echo demo > /var/lib/backup-pilot/bptest/source/example'
 sudo install -m 0644 -o root -g root /dev/stdin /etc/backup-pilot/profiles.d/bptest.toml <<'EOF'
