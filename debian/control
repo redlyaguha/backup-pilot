@@ -1,5 +1,5 @@
 Package: backup-pilot
-Version: 0.1.0
+Version: 0.1.1
 Architecture: amd64
 Maintainer: Backup Pilot Team <backup-pilot@localhost>
 Depends: python3 (>= 3.11), systemd
