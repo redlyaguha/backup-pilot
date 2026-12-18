@@ -29,7 +29,7 @@ def parser() -> argparse.ArgumentParser:
     validate = operations.add_parser('validate', help='проверить TOML без записи')
     validate.add_argument('--config', required=True, type=Path)
     for name, help_text in (('run', 'создать отдельную копию'), ('snapshots', 'перечислить завершённые копии'), ('verify', 'проверить SHA-256'), ('prune', 'удалить старые версии'), ('restore', 'восстановить snapshot в новый каталог')):
-        command = commands.add_parser(name, help=help_text)
+        command = commands.add_parser(name, help=help_text, allow_abbrev=(name != 'prune'))
         command.add_argument('profile', help='имя TOML-профиля без расширения')
         if name == 'prune':
             mode = command.add_mutually_exclusive_group()
@@ -107,6 +107,9 @@ def main(argv=None) -> int:
                 for snapshot in list_snapshots(profile):
                     print(snapshot.name)
         return 0
+    except RecursionError:
+        print('Ошибка: слишком глубокая вложенность. Сократите путь или исключите вложенный каталог.', file=sys.stderr)
+        return 2
     except (BackupPilotError, OSError, subprocess.SubprocessError) as exc:
         error = user_error(exc)
         print(f'Ошибка: {error}', file=sys.stderr)

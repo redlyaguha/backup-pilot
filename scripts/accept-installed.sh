@@ -38,12 +38,35 @@ bp run demo --dry-run
 after=$(fingerprint)
 test "$before" = "$after"
 test ! -e backups
+# Exercise failures only inside this private fixture.
+printf 'name = [\n' > invalid.toml
+if bp profiles validate --config invalid.toml; then exit 1; else test "$?" -eq 2; fi
+echo 'TOML PASS'
+chmod 000 source/data.bin
+if bp run demo --dry-run; then exit 1; else test "$?" -eq 3; fi
+chmod 600 source/data.bin
+echo 'ACCESS PASS'
+mkdir backups
+touch backups/.backup-pilot-locks
+if bp run demo; then exit 1; else test "$?" -eq 4; fi
+test ! -e backups/demo
+rm backups/.backup-pilot-locks
+echo 'WRITE PASS'
 for i in 1 2 3; do
     echo "$i" >> source/data.bin
     bp run demo
 done
 bp snapshots demo > ids
 test "$(wc -l < ids)" -eq 3
+if python3 -I -B -c '
+import fcntl, os, subprocess
+with open("backups/.backup-pilot-locks/demo.lock", "r+b") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    raise SystemExit(subprocess.run(["backup-pilot", "--profiles-dir", os.path.abspath("profiles"), "run", "demo"]).returncode)
+'; then exit 1; else test "$?" -eq 6; fi
+bp snapshots demo > after-lock
+cmp ids after-lock
+echo 'LOCK PASS'
 first=$(head -1 ids)
 id=$(tail -1 ids)
 test ! -e "backups/demo/$id/data/ignored.tmp"
@@ -58,6 +81,8 @@ bp restore demo "$id" --dry-run
 test ! -e restored
 bp prune demo --dry-run
 bp prune demo
+if bp prune demo --a; then exit 1; else test "$?" -eq 2; fi
+echo 'APPLY PASS'
 after=$(fingerprint)
 test "$before" = "$after"
 test -d "backups/demo/$first"

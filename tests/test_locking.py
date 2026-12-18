@@ -41,7 +41,7 @@ class LockingTest(ProfileCase):
 
     def test_failure_releases_lock_and_preserves_previous_snapshot(self):
         previous=execute_backup(plan_backup(self.profile))
-        with patch('backup_pilot.backup.shutil.copy2',side_effect=OSError('disk full')):
+        with patch('backup_pilot.backup.shutil.copyfile',side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
                 execute_backup(plan_backup(self.profile))
         self.assertEqual(list_snapshots(self.profile),[previous])

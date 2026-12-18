@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
-from .backup import list_snapshots
+from .backup import MAX_DIRECTORY_DEPTH, list_snapshots
 from .errors import BackupPilotError
 from .integrity import verify_snapshot
 from .locking import profile_lock
@@ -15,7 +15,9 @@ class RetentionPlan:
     remove: tuple[Path, ...]
 
 def _check_snapshot(profile, snapshot):
-    verify_snapshot(profile, snapshot.name)
+    _, _, folders = verify_snapshot(profile, snapshot.name)
+    if any(len(Path(folder).parts) > MAX_DIRECTORY_DEPTH for folder in folders):
+        raise BackupPilotError('Слишком глубокая копия для безопасной очистки.', 5)
     if {p.name for p in snapshot.iterdir()} != {'snapshot.json', 'manifest.json', 'data'}:
         raise BackupPilotError('Посторонние данные в каталоге копии.', 5)
 

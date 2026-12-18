@@ -60,7 +60,7 @@ class DryRunTest(ProfileCase):
             stack.enter_context(patch.object(Path, 'open', read_only_open))
             for method in ('mkdir', 'write_text', 'write_bytes', 'rename', 'unlink', 'touch'):
                 stack.enter_context(patch.object(Path, method, side_effect=AssertionError('write during preview')))
-            stack.enter_context(patch('backup_pilot.backup.shutil.copy2', side_effect=AssertionError('copy during preview')))
+            stack.enter_context(patch('backup_pilot.backup.shutil.copyfile', side_effect=AssertionError('copy during preview')))
             plan = plan_backup(self.profile)
             lines = preview_lines(plan)
         snapshot = execute_backup(plan)

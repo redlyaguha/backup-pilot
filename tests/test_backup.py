@@ -26,6 +26,29 @@ class BackupTest(ProfileCase):
         (self.source / 'cache' / 'item.txt').write_bytes(b'excluded')
         self.profile = load_profile(self.config)
 
+    def test_depth_limit_refuses_before_writing_and_respects_exclusions(self):
+        (self.source / 'sub' / 'deep').mkdir()
+        with patch('backup_pilot.backup.MAX_DIRECTORY_DEPTH', 1):
+            for flags in ([], ['--dry-run']):
+                with contextlib.redirect_stderr(io.StringIO()) as errors:
+                    code = main(['--profiles-dir', str(self.profiles), 'run', 'demo', *flags])
+                self.assertEqual(code, 2)
+                self.assertIn('Вложенность', errors.getvalue())
+                self.assertFalse(self.destination.exists())
+            self.write_profile(exclude=['sub/deep'])
+            self.assertIn(Path('sub'), plan_backup(load_profile(self.config)).directories)
+
+    def test_backup_uses_private_file_modes_independent_of_source(self):
+        if os.name != 'posix':
+            self.skipTest('POSIX file modes')
+        source = self.source / 'a.txt'
+        source.chmod(0o555)
+        snapshot = execute_backup(plan_backup(self.profile))
+        copied = snapshot / 'data' / 'a.txt'
+        self.assertEqual(copied.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(source.stat().st_mode & 0o777, 0o555)
+        self.assertEqual(copied.read_bytes(), source.read_bytes())
+
     def test_copy_exclusions_empty_dirs_and_multiple_snapshots(self):
         before = {p.relative_to(self.source): p.read_bytes() for p in self.source.rglob('*') if p.is_file()}
         self.assertEqual(list_snapshots(self.profile), [])
@@ -45,7 +68,7 @@ class BackupTest(ProfileCase):
 
     def test_failure_keeps_previous_copy_and_hides_partial(self):
         first = execute_backup(plan_backup(self.profile))
-        with patch('backup_pilot.backup.shutil.copy2', side_effect=OSError('disk full')):
+        with patch('backup_pilot.backup.shutil.copyfile', side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
                 execute_backup(plan_backup(self.profile))
         self.assertEqual(list_snapshots(self.profile), [first])
@@ -60,14 +83,14 @@ class BackupTest(ProfileCase):
         (self.source / 'a.txt').write_text('changed', encoding='utf-8')
         with self.assertRaises(BackupPilotError):
             execute_backup(plan)
-        real_copy = shutil.copy2
+        real_copy = shutil.copyfile
 
         def changing_copy(source, destination, **kwargs):
             result = real_copy(source, destination, **kwargs)
             Path(source).write_bytes(b'changed during copy')
             return result
 
-        with patch('backup_pilot.backup.shutil.copy2', side_effect=changing_copy):
+        with patch('backup_pilot.backup.shutil.copyfile', side_effect=changing_copy):
             with self.assertRaises(BackupPilotError):
                 execute_backup(plan_backup(self.profile))
         self.assertEqual(list_snapshots(self.profile), [])
