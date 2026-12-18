@@ -6,17 +6,23 @@ case "$1" in
         # Остановить и отключить экземпляры таймеров профилей до удаления
         # unit-шаблонов. На upgrade НЕ выполняем, чтобы расписание пережило
         # обновление.
-        if command -v systemctl >/dev/null 2>&1; then
+        if [ -d /run/systemd/system ]; then
             # systemctl stop поддерживает glob: останавливает и вручную
             # запущенные экземпляры, у которых нет persistent-симлинков.
-            systemctl stop 'backup-pilot@*.timer' >/dev/null 2>&1 || true
-            # systemctl disable glob НЕ поддерживает: перебираем симлинки явно.
-            for link in /etc/systemd/system/*.wants/backup-pilot@*.timer \
-                        /etc/systemd/system/*.requires/backup-pilot@*.timer; do
-                [ -e "$link" ] || continue
-                systemctl disable "$(basename "$link")" >/dev/null 2>&1 || true
-            done
+            systemctl stop 'backup-pilot@*.timer' || {
+                echo 'Backup Pilot: не удалось остановить таймеры. Проверьте systemctl и повторите удаление.' >&2
+                exit 1
+            }
         fi
+        # systemctl disable glob НЕ поддерживает: перебираем симлинки явно.
+        for link in /etc/systemd/system/*.wants/backup-pilot@*.timer \
+                    /etc/systemd/system/*.requires/backup-pilot@*.timer; do
+            [ -L "$link" ] || continue
+            systemctl disable -- "${link##*/}" || {
+                echo "Backup Pilot: не удалось отключить ${link##*/}. Повторите удаление после исправления." >&2
+                exit 1
+            }
+        done
         ;;
 esac
 

@@ -72,7 +72,7 @@ def load_profile(path: Path, *, allow_missing=False) -> Profile:
             data = tomllib.load(stream)
     except FileNotFoundError as exc:
         raise BackupPilotError(f'Профиль не найден: {path}. Проверьте --profiles-dir или --config.') from exc
-    except (tomllib.TOMLDecodeError, UnicodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise BackupPilotError(f'Некорректный TOML: {path}. Исправьте конфигурацию.') from exc
     required = {'name', 'source', 'destination', 'exclude', 'keep_last', 'schedule'}
     missing = required - data.keys()

@@ -3,10 +3,21 @@
 GitHub остаётся источником истории. Перед сдачей переносим опубликованные
 ветки dev, prod и все теги. Ветку текущего PR отдельно не отправляем.
 
-## Настройка после приглашения
+## Проверка первого кандидата 18 декабря 2026 года
 
-1. Создать пустой проект команды с согласованным доступом без начального README.
-   Подключить агент CI. Для Docker нужен доступ к образу
+[Зеркало](https://gitflic.ru/project/redlyaguha/backup-pilot) сверено с GitHub командой
+`sh scripts/sync-gitflic.sh --check` при выпуске кандидата. В тот момент dev и тег
+`v1.0.0-rc.1` указывали на `ee9cc07`, prod — на `d89f8d3`.
+[Конвейер № 1](https://gitflic.ru/project/redlyaguha/backup-pilot/ci-cd/pipeline/1)
+успешно выполнил lint, 72 теста без пропусков и package на dev.
+Скачанный архив проверен по SHA256SUMS, содержимое и права файлов совпали
+с выпуском GitHub. Метки времени и суммы пакетов различаются.
+Временный агент удалён. Перед выпуском подключите агент, синхронизируйте
+зеркало и повторите проверку на итоговом prod.
+
+## Настройка рабочей копии
+
+1. Использовать существующий проект. Подключить агент CI. Для Docker нужен доступ к образу
    `python:3.11-slim-bookworm`. Для shell нужны Linux, Python 3.11+,
    dpkg-deb с поддержкой --root-owner-group и coreutils.
 2. Убедиться, что origin указывает на redlyaguha/backup-pilot в GitHub.
@@ -48,7 +59,7 @@ sh scripts/sync-gitflic.sh --check
    Из каталога, содержащего dist, выполнить следующие команды.
 
 ```sh
-sha256sum -c dist/SHA256SUMS
+(cd dist && sha256sum -c SHA256SUMS)
 dpkg-deb -f dist/backup-pilot_*_amd64.deb Package Version Architecture
 ```
 
@@ -63,7 +74,7 @@ dpkg-deb -f dist/backup-pilot_*_amd64.deb Package Version Architecture
 в одноразовом контейнере Debian Bookworm без сети с Python 3.11.18 от UID 65534.
 Lint прошёл, 41 тест прошёл без пропусков, собран backup-pilot_0.1.0_amd64.deb.
 Проверены имя пакета, список содержимого и SHA-256. Установка на Astra в этот
-прогон не входила. Публикация артефакта и запуск на GitFlic ожидают доступа.
+прогон не входила. Результат последующего запуска на GitFlic приведён выше.
 
 `sh scripts/test-sync-gitflic.sh` проверяет синхронизацию на временных
 репозиториях без сети. Сценарий включает ожидаемый отказ при конфликте dev.

@@ -1,5 +1,6 @@
 """Regression checks for the integrated recovery and retention paths."""
 from dataclasses import replace
+import json
 import os
 import shutil
 import unittest
@@ -43,6 +44,39 @@ class RecoveryTest(ProfileCase):
         self.assertEqual(error.exception.code, 6)
         self.assertFalse(self.target.exists())
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX byte names')
+    def test_roundtrip_non_utf8_names(self):
+        folder = os.fsdecode(b'dir_\xfe')
+        name = os.fsdecode(b'file_\xff.txt')
+        (self.source / folder).mkdir()
+        (self.source / folder / name).write_bytes(b'payload')
+        saved = execute_backup(plan_backup(self.profile))
+        restore_snapshot(self.profile, saved.name, self.target)
+        self.assertEqual((self.target / folder / name).read_bytes(), b'payload')
+
+    def test_corrupt_json_is_skipped_by_prune_and_rejected_by_verify(self):
+        cli = ['--profiles-dir', str(self.profiles)]
+        broken = execute_backup(plan_backup(self.profile))
+        manifest = json.loads((broken / 'manifest.json').read_text(encoding='utf-8'))
+        malformed = []
+        for name in ('\ud800', 'binary/sub', 'a' * 256):
+            manifest['files'][0]['path'] = name
+            malformed.append(('manifest.json', json.dumps(manifest)))
+        nested = '[' * 3000 + ']' * 3000
+        for filename, value in malformed + [('manifest.json', nested), ('snapshot.json', nested)]:
+            with self.subTest(filename=filename, length=len(value)):
+                path = broken / filename
+                original = path.read_bytes()
+                path.write_text(value, encoding='utf-8')
+                self.assertEqual(main(cli + ['verify', 'demo', broken.name]), 5)
+                self.assertEqual(main(cli + ['restore', 'demo', broken.name, '--to', str(self.target)]), 5)
+                self.assertFalse(self.target.exists())
+                plan = plan_retention(self.profile)
+                self.assertEqual(plan.keep, (self.saved,))
+                self.assertFalse(plan.remove)
+                self.assertTrue(broken.exists())
+                path.write_bytes(original)
+
     def test_concurrent_target_not_replaced(self):
         def race(partial, target):
             target.mkdir()
@@ -59,6 +93,10 @@ class RecoveryTest(ProfileCase):
             apply_retention(self.profile)
             self.assertTrue(self.saved.exists())
             self.assertTrue(newest.exists())
+
+    def test_deep_toml_reports_invalid_profile(self):
+        self.config.write_text('exclude = ' + '[' * 3000 + ']' * 3000, encoding='utf-8')
+        self.assertEqual(main(['profiles', 'validate', '--config', str(self.config)]), 2)
 
     def test_foreign_file_preserved(self):
         execute_backup(plan_backup(self.profile))

@@ -22,7 +22,21 @@ backup-pilot --version
 backup-pilot --help >/dev/null
 bp profiles validate --config profiles/demo.toml
 bp profiles list
+# Compare the whole private fixture, including locks, metadata and dotfiles.
+fingerprint() {
+    python3 -I -B - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+for p in [Path('.'), *sorted(Path('.').rglob('*'))]:
+    s = p.lstat()
+    print(repr(str(p)), s.st_mode, s.st_uid, s.st_gid, s.st_mtime_ns,
+          sha256(p.read_bytes()).hexdigest() if p.is_file() else '-')
+PY
+}
+before=$(fingerprint)
 bp run demo --dry-run
+after=$(fingerprint)
+test "$before" = "$after"
 test ! -e backups
 for i in 1 2 3; do
     echo "$i" >> source/data.bin
@@ -35,20 +49,32 @@ id=$(tail -1 ids)
 test ! -e "backups/demo/$id/data/ignored.tmp"
 echo 'A1 PASS'
 bp verify demo "$id"
+mkdir backups/demo/foreign backups/demo/.partial-interrupted
+echo keep > backups/demo/foreign/sentinel
+echo partial > backups/demo/.partial-interrupted/sentinel
+before=$(fingerprint)
+bp run demo --dry-run
 bp restore demo "$id" --dry-run
 test ! -e restored
 bp prune demo --dry-run
+bp prune demo
+after=$(fingerprint)
+test "$before" = "$after"
 test -d "backups/demo/$first"
 echo 'A3 PASS'
-bp prune demo
 bp prune demo --apply
 test ! -e "backups/demo/$first"
-test "$(bp snapshots demo | wc -l)" -eq 2
+bp snapshots demo > remaining
+tail -n 2 ids > expected
+cmp expected remaining
+test "$(cat backups/demo/foreign/sentinel)" = keep
+test "$(cat backups/demo/.partial-interrupted/sentinel)" = partial
 echo 'A2 PASS'
 mv source offline
 bp restore demo "$id"
 cmp offline/data.bin "restored/demo-$id/data.bin"
 test -d "restored/demo-$id/empty"
+test ! -e "restored/demo-$id/ignored.tmp"
 if bp restore demo "$id"; then exit 1; else test "$?" -eq 2; fi
 echo 'A4 PASS'
 printf X | dd of="backups/demo/$id/data/data.bin" bs=1 count=1 conv=notrunc status=none

@@ -140,7 +140,8 @@ def _execute_backup_locked(plan: BackupPlan) -> Path:
     (partial / 'snapshot.json').write_text(json.dumps(metadata, ensure_ascii=False) + '\n', encoding='utf-8')
 
     manifest_data = dict(directories=[d.as_posix() for d in plan.directories], schema_version=1, profile=profile.name, snapshot_id=snapshot_id, files=manifest_files)
-    (partial / 'manifest.json').write_text(json.dumps(manifest_data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    # POSIX names can contain bytes represented by surrogateescape in Python.
+    (partial / 'manifest.json').write_text(json.dumps(manifest_data, ensure_ascii=True, indent=2) + '\n', encoding='utf-8')
 
     if snapshot.exists():
         raise BackupPilotError('Коллизия имени snapshot. Частичная копия сохранена; повторите запуск.', 4)
@@ -176,7 +177,7 @@ def list_snapshots(profile: Profile) -> list[Path]:
             completed = datetime.fromisoformat(metadata['completed_at'])
             if completed.utcoffset() != timedelta(0):
                 continue
-        except (FileNotFoundError, json.JSONDecodeError, UnicodeError, ValueError):
+        except (FileNotFoundError, ValueError, RecursionError):
             continue
         result.append(path)
     return result
