@@ -4,7 +4,7 @@ Python-пакет `backup_pilot/`, runtime — только стандартна
 Из корня репозитория: `python3 -B backup-pilot --help`.
 Для модульного запуска: `PYTHONPATH=src python3 -B -m backup_pilot --help`.
 `--profiles-dir` указывается перед подкомандой; имя demo означает `demo.toml`.
-Установка в PATH и `.deb` — отдельная задача BP-17.
+Пакет ставит команду в /usr/bin. Модули integrity, restore, retention, locking и publish отвечают за проверку, восстановление, очистку и защиту операций.
 
 - `cli.py`: argparse, вызов сервисов и диагностика. `__main__.py`: модульный вход.
 - `profiles.py`: проверенный неизменяемый Profile, TOML и безопасные пути.

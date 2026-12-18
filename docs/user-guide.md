@@ -1,87 +1,57 @@
-# Руководство пользователя Backup Pilot
+# Проверка копии и восстановление
 
-## Введение
-Утилита предназначена для создания, проверки и восстановления локальных резервных копий. Работает от имени обычного пользователя. Требует Python 3.11+.
+Команды выполняются последовательно в одном терминале без sudo. Каждый запуск получает отдельный учебный каталог.
 
-## Настройка профиля
-Создайте файл `demo.toml` в каталоге `/etc/backup-pilot/profiles.d/` (или укажите свой через `--profiles-dir`). Все пути должны быть абсолютными.
-
-```toml
+```sh
+umask 077
+work=$(mktemp -d /tmp/bp-user.XXXXXXXX) && cd "$work" || exit 1
+mkdir source profiles
+printf 'данные\n' > source/keep.txt
+echo skip > source/skip.tmp
+cat > profiles/demo.toml <<EOF
 name = "demo"
-source = "/srv/backup-pilot-demo/source"
-destination = "/srv/backup-pilot-demo/backups"
-exclude = ["*.tmp", "cache/**"]
+source = "$work/source"
+destination = "$work/backups"
+exclude = ["*.tmp"]
 keep_last = 2
-schedule = "Mon..Fri *-*-* 22:30:00"
+schedule = "daily"
+EOF
+bp() { backup-pilot --profiles-dir "$work/profiles" "$@"; }
+bp profiles list
+bp profiles validate --config profiles/demo.toml
+bp run demo --dry-run
+test ! -e backups
 ```
 
-## Команды и ожидаемый вывод
+Ожидаются имя `demo`, `Профиль demo: OK` и план с `keep.txt`. Путь назначения и источник должны быть раздельными. Маски применяются к относительному пути, `*.tmp` действует и во вложенных каталогах.
 
-### 1. Проверка профиля
 ```sh
-$ backup-pilot profiles validate --config /etc/backup-pilot/profiles.d/demo.toml
-Профиль demo: OK
-```
-*Коды ошибок: 2 — неверный TOML/пути, 3 — нет прав на чтение.*
-
-### 2. Сухой прогон (Dry-run)
-Показывает, что будет скопировано, не создавая файлов.
-```sh
-$ backup-pilot run demo --dry-run
-Назначение: "/srv/backup-pilot-demo/backups/demo"
-mkdir "docs"
-copy "docs/readme.txt"
-copy "bin/sample.bin"
+for i in 1 2 3; do echo "$i" >> source/keep.txt; bp run demo || break; done
+bp snapshots demo
+id=$(bp snapshots demo | tail -n 1)
+bp verify demo "$id"
+bp restore demo "$id" --dry-run
+bp restore demo "$id" --to "$work/recovered"
+cmp source/keep.txt recovered/keep.txt
+test ! -e recovered/skip.tmp
+bp prune demo
+bp prune demo --apply
+bp snapshots demo
 ```
 
-### 3. Создание резервной копии
+После трёх запусков видно три ID. Проверка печатает `Snapshot: OK`, успешный `cmp` молчит. План очистки показывает старейший ID, после применения остаётся две копии. Без `--to` создаётся `./restored/demo-ID`. Список, проверка и восстановление работают при утраченном источнике. Для записи нужен доступ к блокировке в хранилище.
+
+## Отказной сценарий
+
+Только в созданном выше учебном каталоге повторите восстановление в занятую цель и испортите учебную копию.
+
 ```sh
-$ backup-pilot run demo
-Копирование завершено: /srv/backup-pilot-demo/backups/demo/20261128T120000123456Z-a1b2c3d4
-SHA-256 записан в manifest.json.
+bp restore demo "$id" --to "$work/recovered"
+echo "$?"
+printf X | dd of="$work/backups/demo/$id/data/keep.txt" bs=1 count=1 conv=notrunc status=none
+bp verify demo "$id"
+echo "$?"
+cmp source/keep.txt recovered/keep.txt
 ```
 
-### 4. Список копий
-```sh
-$ backup-pilot snapshots demo
-20261128T120000123456Z-a1b2c3d4
-```
-
-### 5. Проверка целостности (Verify)
-Сверяет SHA-256 всех файлов с `manifest.json`.
-```sh
-$ backup-pilot verify demo 20261128T120000123456Z-a1b2c3d4
-Snapshot: OK
-```
-*Если файл поврежден — код 5 и сообщение `Integrity violation: hash mismatch`.*
-
-### 6. Восстановление (Restore)
-Восстанавливает в новый каталог. Существующий каталог перезаписывать нельзя.
-```sh
-$ backup-pilot restore demo 20261128T120000123456Z-a1b2c3d4 --to /tmp/restore_test
-Restored to: /tmp/restore_test
-```
-*Флаг `--dry-run` покажет план, не создавая каталог. По умолчанию создаст `./restored/demo-<id>`.*
-
-### 7. Очистка старых копий (Retention)
-```sh
-$ backup-pilot prune demo --dry-run
-Удалить: "20261128T100000000000Z-b2c3d4e5"
-```
-```sh
-$ backup-pilot prune demo --apply
-Удалено: "20261128T100000000000Z-b2c3d4e5"
-```
-
-### 8. Расписание (Systemd)
-```sh
-$ backup-pilot schedule demo enable --dry-run
-Установить OnCalendar="Mon..Fri *-*-* 22:30:00" в /etc/systemd/system/backup-pilot@demo.timer.d/50-backup-pilot-schedule.conf.
-$ sudo backup-pilot schedule demo enable
-backup-pilot@demo.timer: расписание включено.
-```
-
-## Ограничения и безопасность
-- **Блокировки:** Одновременный запуск `run` и `prune` для одного профиля возвращает код `6` (профиль занят).
-- **Безопасность:** Symlink и пути с `..` отклоняются.
-- **Ошибки:** Нет прав — код 3. Ошибка ввода-вывода — код 4.
+Первый код равен 2, второй равен 5. Уже восстановленный файл сохраняется. Коды 3, 4 и 6 означают соответственно отказ доступа, ошибку ввода-вывода или внешней команды и занятую операцию. Проверьте права, свободное место или дождитесь завершения процесса. При ошибке целостности выберите другую проверенную версию.

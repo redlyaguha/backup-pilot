@@ -1,121 +1,40 @@
 # Backup Pilot
 
-Учебный менеджер резервного копирования для **Astra Linux Special Edition 1.8 x86-64**.
-Кейс 04, проектный практикум МТУСИ. Имя Debian-пакета и команды: `backup-pilot`.
+Локальные резервные копии для Astra Linux Special Edition 1.8 x86-64. Кейс 04, проектный практикум МТУСИ.
 
-**Текущее состояние (BP-19):** Прототип реализован. Работают TOML-профили, копирование с исключениями, dry-run, контрольные суммы (manifest.json и verify), безопасное восстановление в новый каталог (restore), удаление старых копий (retention) и системное расписание (systemd). Собирается и устанавливается `.deb` пакет.
+**Кандидат v1.0.0-rc.1** · версия Debian `1.0.0~rc.1`. Для окончательной приёмки нужны [проверка на чистой Astra](https://github.com/redlyaguha/backup-pilot/issues/24) и [повторение по инструкции](https://github.com/redlyaguha/backup-pilot/issues/26).
 
-## Установка
+## Установка без исходников
 
-### 1. Установка из `.deb` (для Astra Linux)
-Пакет собирается скриптом и устанавливается через `apt`. Пользователю не требуются исходники, dev-venv или Интернет после установки.
+В [Product checks](https://github.com/redlyaguha/backup-pilot/actions/workflows/product.yml?query=branch%3Adev) выберите успешную сборку `dev` по SHA из задачи приёмки. Скачайте артефакт `backup-pilot-1.0.0~rc.1-…`, распакуйте в отдельный каталог. Откройте в нём терминал. Потребуются Python 3.11+, systemd и adduser из репозитория ОС. Для проверки обновления сначала выполните [шаги администратора](docs/admin-guide.md).
 
 ```sh
-# Сборка пакета (из корня репозитория)
-sh scripts/package.sh
-
-# Установка (потребуются права sudo)
-sudo apt install ./dist/backup-pilot_0.1.0_amd64.deb
-
-# Проверка
+sha256sum -c SHA256SUMS &&
+sudo apt install ./backup-pilot_1.0.0~rc.1_amd64.deb
 backup-pilot --version
 backup-pilot --help
+dpkg -L backup-pilot
 ```
 
-### 2. Запуск из исходников (для разработки)
-Требуется Python 3.11+. Сторонние `pip`-пакеты не нужны.
+Сразу после установки таймеры выключены. Для проверки от обычного пользователя запустите
 
 ```sh
-PYTHONPATH=src python3 -B backup-pilot --help
+sh /usr/lib/backup-pilot/accept-installed.sh
 ```
 
-## Быстрый старт (пример работы)
+Должны появиться пять строк `A1 PASS` … `A5 PASS`. Проверка создаёт свой каталог в `/tmp`, меняет один байт учебной копии и намеренно вызывает отказ повторного восстановления и две ошибки целостности. Код завершения всего сценария должен быть 0. Каталог остаётся для осмотра.
 
-Ниже приведен базовый сценарий работы. Для примеров используется каталог `/tmp/bp-demo`.
+## Как повторить вручную
+
+Выполните [пример с новым профилем](docs/user-guide.md), затем [проверьте таймер и удаление](docs/admin-guide.md). Запишите результаты в [протокол](docs/test-plan.md). Для защиты есть [сценарий на 9 минут](docs/demo.md), [архитектура](docs/architecture.md), [чек-лист](CHECKLIST.md) и [история изменений](CHANGELOG.md).
+
+## Сборка из репозитория
+
+На Debian 12 с Python 3.11, coreutils и dpkg-deb выполните от обычного пользователя
 
 ```sh
-# 1. Создайте тестовые данные и профиль
-mkdir -p /tmp/bp-demo/source /tmp/bp-demo/backups
-echo "hello" > /tmp/bp-demo/source/file.txt
-echo "ignore" > /tmp/bp-demo/source/file.tmp
-
-cat <<EOF > /tmp/bp-demo/demo.toml
-name = "demo"
-source = "/tmp/bp-demo/source"
-destination = "/tmp/bp-demo/backups"
-exclude = ["*.tmp"]
-keep_last = 2
-schedule = "daily"
-EOF
-
-# 2. Проверьте конфигурацию
-backup-pilot --profiles-dir /tmp/bp-demo profiles validate --config /tmp/bp-demo/demo.toml
-
-# 3. Сделайте пробный прогон (dry-run)
-backup-pilot --profiles-dir /tmp/bp-demo run demo --dry-run
-
-# 4. Создайте резервную копию
-backup-pilot --profiles-dir /tmp/bp-demo run demo
-# (Запомните ID снапшота из вывода, например: 20261128T...)
-
-# 5. Проверьте целостность (сверка SHA-256)
-backup-pilot --profiles-dir /tmp/bp-demo verify demo <ID_СНАПШОТА>
-
-# 6. Восстановите в новый каталог
-backup-pilot --profiles-dir /tmp/bp-demo restore demo <ID_СНАПШОТА> --to /tmp/bp-demo/restored
-
-# 7. Очистите старые копии (оставит последние keep_last штук)
-backup-pilot --profiles-dir /tmp/bp-demo prune demo --apply
+sh scripts/lint.sh && sh scripts/test.sh && sh scripts/package.sh
+(cd dist && sha256sum -c SHA256SUMS)
 ```
 
-## Ограничения и коды ошибок
-
-Инструмент спроектирован безопасно, но имеет ограничения:
-- Нет GUI, облачных хранилищ, шифрования и инкрементальных копий (только локальные полные копии).
-- **Блокировки:** Одновременный запуск `run` и `prune` для одного профиля возвращает код `6` (профиль занят).
-- **Безопасность:** Symlink и пути с `..` отклоняются. Восстановление (`restore`) пишет только в *новый* пустой каталог, существующие файлы не перезаписываются.
-
-**Коды возврата (Exit codes):**
-- `0` — Успех.
-- `2` — Ошибка аргументов/конфигурации (например, битый TOML, неверный источник).
-- `3` — Отказ доступа (нет прав на чтение/запись).
-- `4` — Ошибка ввода-вывода (диск переполнен, сбой ОС).
-- `5` — Нарушение целостности (поврежден `manifest.json` или файл данных).
-- `6` — Профиль заблокирован другим процессом.
-
-## Команда
-
-| Участник | Ответственность |
-|---|---|
-| Рыбаченок Вадим (`@redlyaguha`) | Приложение, CLI, профили, копирование, retention, архитектура |
-| Лихачев Алексей (`@LikhachevAlexey`) | Astra Linux, systemd, `.deb`, CI, релизы и GitFlic |
-| Ушакова Ника (`@Nikii-fnchek`) | Проверка целостности, restore, тесты, документация пользователя и приёмка |
-
-Все трое пишут код, тесты и участвуют в ревью. Подробности — [команда](docs/team.md).
-
-## Работа с ветками
-
-```text
-dev → feature/BP-XX-task → PR в dev → ревью другого участника → merge в dev
-dev → PR в prod → повторное ревью другого участника → merge в prod → release
-```
-
-`prod` — основная стабильная ветка; `dev` — интеграция разработки.
-Код пишем в коротких ветках от `dev`. Прямые push в `dev` и `prod` запрещены.
-Нужны одно одобрение другого участника, успешные обязательные проверки и закрытые обсуждения.
-
-## Документация и CI
-
-- [Общие требования из архива](docs/requirements/common.md) и [задание кейса](docs/requirements/case-04.md).
-- [Архитектура и проектные интерфейсы](docs/architecture.md).
-- [Руководство пользователя](docs/user-guide.md), [администратора](docs/admin-guide.md).
-- [План и фактические результаты испытаний](docs/test-plan.md).
-
-В этой ветке GitHub Actions проверяет структуру, направление PR и unit-тесты прототипа на Linux.
-Скрипты `scripts/lint.sh`, `scripts/test.sh`, `scripts/package.sh` готовы к работе (локальный CI).
-Настройка GitFlic и полного релизного CI — задача BP-23.
-
-Unit-тесты запускаются отдельно:
-`PYTHONPATH=src python3 -B -m unittest discover -s tests -v`.
-
-Лицензия исходного кода — MIT.
+Результат находится в `dist/`. Для локального запуска есть `python3 -B backup-pilot --help`. Зависимостей из PyPI нет. [GitFlic и проверка зеркала](docs/gitflic.md) · [Команда](docs/team.md) · [Задачи](docs/backlog.md) · [Требования](docs/requirements/case-04.md) · [Правила PR](CONTRIBUTING.md).

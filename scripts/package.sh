@@ -62,7 +62,7 @@ install -m 755 "$ROOT/debian/postrm" "$STAGE/DEBIAN/postrm"
 install -d -m 755 "$STAGE/usr/share/doc/backup-pilot"
 install -m 644 "$ROOT/debian/changelog" "$STAGE/usr/share/doc/backup-pilot/changelog.Debian"
 
-install -m 644 "$ROOT/scripts/accept-installed.sh" "$STAGE/usr/share/doc/backup-pilot/accept-installed.sh"
+install -m 644 "$ROOT/scripts/accept-installed.sh" "$STAGE/usr/lib/backup-pilot/accept-installed.sh"
 
 # build
 install -d -m 755 "$ROOT/dist"
