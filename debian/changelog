@@ -1,3 +1,10 @@
+backup-pilot (1.0.0~rc.1) unstable; urgency=medium
+
+  * Проверка SHA-256, безопасное восстановление и очистка копий.
+  * Блокировки операций, расписание и проверка прав.
+
+ -- Backup Pilot Team <backup-pilot@localhost>  Fri, 18 Dec 2026 10:00:00 +0300
+
 backup-pilot (0.1.1) unstable; urgency=medium
 
   * Добавлены maintainer-скрипты prerm и postrm для корректного обновления

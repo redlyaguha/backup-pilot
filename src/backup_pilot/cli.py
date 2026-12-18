@@ -78,7 +78,10 @@ def main(argv=None) -> int:
                     print(f'{scheduler.timer}: расписание '
                           f'{"включено" if calendar is not None else "отключено"}.')
         else:
-            profile = load_named_profile(args.profiles_dir, args.profile)
+            profile = load_named_profile(
+                args.profiles_dir, args.profile,
+                allow_missing=args.command in ('restore', 'snapshots', 'verify'),
+            )
             if args.command == 'run':
                 plan = plan_backup(profile)
                 if args.dry_run:

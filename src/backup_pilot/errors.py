@@ -1,4 +1,4 @@
-"""Errors shared by CLI and services; codes 5 and 6 are reserved for later modules."""
+"""Errors shared by CLI and services."""
 import subprocess
 
 

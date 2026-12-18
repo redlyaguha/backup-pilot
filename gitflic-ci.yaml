@@ -14,7 +14,16 @@ test:
   stage: test
   image: python:3.11-slim-bookworm
   script:
-    - sh scripts/test.sh
+    - |
+      if [ "$(id -u)" = 0 ]; then
+        work=$(mktemp -d)
+        cp -R src tests scripts backup-pilot examples "$work/"
+        chown -R nobody "$work"
+        cd "$work"
+        runuser -u nobody -- sh scripts/test.sh
+      else
+        sh scripts/test.sh
+      fi
 
 package:
   stage: package
@@ -23,7 +32,7 @@ package:
     - sh scripts/package.sh
     - test "$(dpkg-deb -f dist/backup-pilot_*_amd64.deb Package)" = backup-pilot
     - dpkg-deb --contents dist/backup-pilot_*_amd64.deb
-    - sha256sum dist/backup-pilot_*_amd64.deb > dist/SHA256SUMS
+    - cd dist && sha256sum -c SHA256SUMS
   artifacts:
     paths:
       - dist/

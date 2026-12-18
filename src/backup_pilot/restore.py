@@ -5,8 +5,9 @@ import stat
 from uuid import uuid4
 
 from .errors import BackupPilotError
-from .integrity import read_manifest, verify_snapshot
+from .integrity import verify_snapshot
 from .locking import profile_lock
+from .publish import publish_new
 from .profiles import check_plain_path, validate_paths
 
 
@@ -29,14 +30,15 @@ def _validate_target(profile, target):
     source = profile.source.resolve()
     destination = profile.destination.resolve()
     resolved = target.resolve(strict=False)
-    if resolved.is_relative_to(source) or resolved.is_relative_to(destination):
+    if any(resolved.is_relative_to(p) or p.is_relative_to(resolved)
+           for p in (source, destination)):
         raise BackupPilotError('Restore target must be outside source and backup destination.')
     return target
 
 
 def preview_restore(profile, snapshot_id, target):
     """Validate all read inputs without creating a directory or a lock file."""
-    validate_paths(profile)
+    validate_paths(profile, allow_missing=True)
     target = _validate_target(profile, target)
     verify_snapshot(profile, snapshot_id)
     return target
@@ -44,16 +46,17 @@ def preview_restore(profile, snapshot_id, target):
 
 def restore_snapshot(profile, snapshot_id, target):
     """Copy a verified snapshot into a new directory, then publish it atomically."""
-    validate_paths(profile)
+    validate_paths(profile, allow_missing=True)
     target = _validate_target(profile, target)
     with profile_lock(profile):
         target = _validate_target(profile, target)
-        verify_snapshot(profile, snapshot_id)
-        snapshot, files = read_manifest(profile, snapshot_id)
+        snapshot, files, folders = verify_snapshot(profile, snapshot_id)
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         check_plain_path(target.parent)
         partial = target.parent / ('.partial-restore-' + uuid4().hex)
         partial.mkdir(mode=0o700)
+        for folder in folders:
+            (partial / folder).mkdir(mode=0o700)
         for item in files:
             relative = Path(item['path'])
             output = partial / relative
@@ -61,7 +64,7 @@ def restore_snapshot(profile, snapshot_id, target):
             _copy_verified(snapshot / 'data' / relative, output, item['sha256'])
         if target.exists():
             raise BackupPilotError(f'Restore target already exists: {target}.')
-        partial.rename(target)
+        publish_new(partial, target)
         return target
 
 

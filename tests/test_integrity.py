@@ -80,10 +80,10 @@ class IntegrityTest(ProfileCase):
         import unittest
         if sys.platform == 'win32':
             self.skipTest("Windows does not allow : in filenames")
-            
+
         special_file = self.source / 'test:file.txt'
         special_file.write_text('special content', encoding='utf-8')
-        
+
         snapshot = execute_backup(plan_backup(self.profile))
-        
+
         verify_snapshot(self.profile, snapshot.name)

@@ -5,3 +5,6 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 backup-pilot text eol=lf
+
+debian/* text eol=lf
+systemd/* text eol=lf

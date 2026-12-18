@@ -30,23 +30,22 @@ trap cleanup EXIT INT TERM
 
 # application code -> /usr/lib/backup-pilot
 install -d -m 755 "$STAGE/usr/lib/backup-pilot"
-cp -R "$ROOT/src/backup_pilot" "$STAGE/usr/lib/backup-pilot/"
-find "$STAGE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-find "$STAGE" -name '._*' -delete 2>/dev/null || true
-find "$STAGE" -name '.DS_Store' -delete 2>/dev/null || true
+install -d -m 755 "$STAGE/usr/lib/backup-pilot/backup_pilot"
+for module in "$ROOT"/src/backup_pilot/*.py; do
+    test -f "$module" && test ! -L "$module" || exit 1
+    install -m 644 "$module" "$STAGE/usr/lib/backup-pilot/backup_pilot/"
+done
 
 # launcher -> /usr/bin
 install -d -m 755 "$STAGE/usr/bin"
 install -m 755 "$ROOT/debian/backup-pilot" "$STAGE/usr/bin/backup-pilot"
 
 # systemd unit templates -> /lib/systemd/system
-if [ -d "$ROOT/systemd" ]; then
-    install -d -m 755 "$STAGE/lib/systemd/system"
-    for unit in "$ROOT"/systemd/*; do
-        [ -f "$unit" ] || continue
-        install -m 644 "$unit" "$STAGE/lib/systemd/system/"
-    done
-fi
+install -d -m 755 "$STAGE/lib/systemd/system"
+for unit in "$ROOT/systemd/backup-pilot@.service" "$ROOT/systemd/backup-pilot@.timer"; do
+    test -f "$unit" && test ! -L "$unit" || exit 1
+    install -m 644 "$unit" "$STAGE/lib/systemd/system/"
+done
 
 # configuration and data directories
 install -d -m 755 "$STAGE/etc/backup-pilot/profiles.d"
@@ -63,7 +62,10 @@ install -m 755 "$ROOT/debian/postrm" "$STAGE/DEBIAN/postrm"
 install -d -m 755 "$STAGE/usr/share/doc/backup-pilot"
 install -m 644 "$ROOT/debian/changelog" "$STAGE/usr/share/doc/backup-pilot/changelog.Debian"
 
+install -m 644 "$ROOT/scripts/accept-installed.sh" "$STAGE/usr/share/doc/backup-pilot/accept-installed.sh"
+
 # build
 install -d -m 755 "$ROOT/dist"
 dpkg-deb --build --root-owner-group "$STAGE" "$ROOT/dist/$DEB"
 echo "built $ROOT/dist/$DEB"
+(cd "$ROOT/dist" && sha256sum "$DEB" > SHA256SUMS)

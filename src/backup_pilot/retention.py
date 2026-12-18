@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 from .backup import list_snapshots
 from .errors import BackupPilotError
-from .integrity import read_manifest
+from .integrity import verify_snapshot
 from .locking import profile_lock
 from .profiles import check_plain_path
 
@@ -14,11 +14,17 @@ class RetentionPlan:
     keep: tuple[Path, ...]
     remove: tuple[Path, ...]
 
+def _check_snapshot(profile, snapshot):
+    verify_snapshot(profile, snapshot.name)
+    if {p.name for p in snapshot.iterdir()} != {'snapshot.json', 'manifest.json', 'data'}:
+        raise BackupPilotError('Посторонние данные в каталоге копии.', 5)
+
+
 def plan_retention(profile):
     eligible = []
     for snapshot in list_snapshots(profile):
         try:
-            read_manifest(profile, snapshot.name)
+            _check_snapshot(profile, snapshot)
         except BackupPilotError as error:
             if error.code == 3:
                 raise
@@ -40,7 +46,10 @@ def apply_retention(profile):
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             for snapshot in plan.remove:
-                read_manifest(profile, snapshot.name)
+                _check_snapshot(profile, snapshot)
+                _check_snapshot(profile, plan.keep[-1])
+                if not os.path.samestat(os.fstat(fd), root.lstat()):
+                    raise BackupPilotError('Каталог резервных копий изменился.', 4)
                 shutil.rmtree(snapshot.name, dir_fd=fd)
         finally:
             os.close(fd)

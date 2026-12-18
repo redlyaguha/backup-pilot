@@ -11,6 +11,7 @@ import stat
 from uuid import uuid4
 
 from .locking import profile_lock
+from .publish import publish_new
 from .errors import BackupPilotError
 from .profiles import Profile, check_plain_path, validate_paths
 
@@ -131,22 +132,25 @@ def _execute_backup_locked(plan: BackupPlan) -> Path:
         file_hash = file_hash.hexdigest()
         manifest_files.append({"path": entry.relative.as_posix(), "sha256": file_hash})
 
+    if plan_backup(profile) != plan:
+        raise BackupPilotError('Состав источника изменился во время копирования.', 4)
+
     metadata = dict(schema_version=1, profile=profile.name, snapshot_id=snapshot_id,
                     completed_at=datetime.now(timezone.utc).isoformat())
     (partial / 'snapshot.json').write_text(json.dumps(metadata, ensure_ascii=False) + '\n', encoding='utf-8')
 
-    manifest_data = dict(schema_version=1, profile=profile.name, snapshot_id=snapshot_id, files=manifest_files)
+    manifest_data = dict(directories=[d.as_posix() for d in plan.directories], schema_version=1, profile=profile.name, snapshot_id=snapshot_id, files=manifest_files)
     (partial / 'manifest.json').write_text(json.dumps(manifest_data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     if snapshot.exists():
         raise BackupPilotError('Коллизия имени snapshot. Частичная копия сохранена; повторите запуск.', 4)
 
-    partial.rename(snapshot)
+    publish_new(partial, snapshot)
     return snapshot
 
 
 def list_snapshots(profile: Profile) -> list[Path]:
-    validate_paths(profile)
+    validate_paths(profile, allow_missing=True)
     root = profile.destination / profile.name
     check_plain_path(root)
     try:
